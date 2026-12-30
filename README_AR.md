@@ -140,6 +140,10 @@ docker run -d \
 المتطلبات: **Python 3.12** و**[uv](https://docs.astral.sh/uv/)** و**FFmpeg** مع وجود `ffmpeg` و`ffprobe` في متغير `PATH`.
 
 ```bash
+cd frontend
+npm ci
+npm run build
+cd ..
 uv python install 3.12
 uv sync --extra cpu --group dev
 uv run python main.py

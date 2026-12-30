@@ -4,6 +4,7 @@ import "./index.css";
 
 const SUPPORTED_EXTENSIONS = ["mp3", "wav", "flac", "m4a", "aac", "ogg", "opus"];
 const LIGHT_MODEL = "uvr_mdx_inst_hq_3";
+const MODEL_STORAGE_KEY = "split-my-music:last-model-id";
 const STAGE_ORDER = ["uploading", "preparing", "downloading_model", "separating", "exporting"];
 
 function formatSize(bytes) {
@@ -86,12 +87,26 @@ function App() {
       const nextConfig = await response.json();
       setConfig(nextConfig);
 
+      let savedModelId = null;
+      try {
+        savedModelId = window.localStorage.getItem(MODEL_STORAGE_KEY);
+      } catch (storageError) {
+        console.warn("Could not read the saved model preference.", storageError);
+      }
+
       const initialGoal = nextConfig.goals.find((item) => item.id === goal);
       if (initialGoal) {
-        const nextModel = initialGoal.default_model_id;
-        setModelId(nextModel);
-        const model = nextConfig.models.find((item) => item.id === nextModel);
-        if (model) setOutputs(model.outputs);
+        const savedModel = nextConfig.models.find((item) =>
+          item.id === savedModelId
+          && nextConfig.goals.some((configuredGoal) => configuredGoal.id === item.goal),
+        );
+        const nextModel = savedModel
+          || nextConfig.models.find((item) => item.id === initialGoal.default_model_id);
+        if (nextModel) {
+          setGoal(nextModel.goal);
+          setModelId(nextModel.id);
+          setOutputs(nextModel.outputs);
+        }
       }
     } catch {
       setError({
@@ -109,6 +124,15 @@ function App() {
       clearInterval(timerRef.current);
     };
   }, []);
+
+  useEffect(() => {
+    if (!modelId) return;
+    try {
+      window.localStorage.setItem(MODEL_STORAGE_KEY, modelId);
+    } catch (storageError) {
+      console.warn("Could not save the model preference.", storageError);
+    }
+  }, [modelId]);
 
   function selectGoal(id) {
     setGoal(id);
@@ -369,7 +393,6 @@ function App() {
 
   return (
     <>
-      <a className="skip-link" href="#main">Skip to content</a>
       <header className="hero">
         <div className="wrap hero-inner">
           <div className="brand">
@@ -412,7 +435,9 @@ function App() {
               </button>
             </nav>
             <form onSubmit={(event) => { event.preventDefault(); activeTab === "folder" ? startBatch() : start(); }} noValidate>
-              {activeTab === "single" ? <fieldset className="step">
+              {activeTab === "single"
+                ?
+                <fieldset className="step">
                 <legend><span className="num">1</span> Choose a song</legend>
                 <div
                   className="dropzone"
@@ -448,7 +473,9 @@ function App() {
                   <p className="muted" id="dropHelp">MP3, WAV, FLAC, M4A, AAC, OGG or OPUS · up to <span>{config.limits.max_upload_mb}</span> MB · <span>{config.limits.max_duration_minutes}</span> minutes</p>
                 </div>
                 {fileMessage && <p className={`file-info${fileInvalid ? " bad" : ""}`}>{fileMessage}</p>}
-              </fieldset> : <fieldset className="step">
+                </fieldset>
+                :
+                <fieldset className="step">
                 <legend><span className="num">1</span> Choose a folder of songs</legend>
                 <input
                   ref={folderInputRef}

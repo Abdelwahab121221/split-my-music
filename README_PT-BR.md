@@ -60,7 +60,7 @@ cd split-my-music
 docker compose up -d
 ```
 
-Acesse <http://localhost:7860>. Na primeira execução de um modelo, ele é baixado uma única vez (~50–80 MB para os modelos padrão) para o volume `model-cache`. Os resultados ficam em `./data/jobs` e são removidos automaticamente após 24 horas.
+Acesse <http://localhost:8000>. A interface e a API do backend são servidas pelo mesmo aplicativo FastAPI. Na primeira execução de um modelo, ele é baixado uma única vez (~50–80 MB para os modelos padrão) para o volume `model-cache`. Os resultados ficam em `./data/jobs` e são removidos automaticamente após 24 horas.
 
 ---
 
@@ -177,19 +177,14 @@ Os tamanhos acima referem-se aos arquivos nos repositórios de origem na data de
 Requer **Python 3.12**, **[uv](https://docs.astral.sh/uv/)** e **FFmpeg** (`ffmpeg` + `ffprobe` no `PATH`).
 
 ```bash
+cd frontend
+npm ci
+npm run build
+cd ..
 uv python install 3.12
 uv sync --extra cpu --group dev
 uv run python main.py
 ```
-
-Em outro terminal, compile a interface React:
-
-```bash
-cd frontend
-npm ci
-npm run build
-```
-
 Executar os testes:
 
 ```bash

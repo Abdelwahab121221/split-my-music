@@ -18,12 +18,22 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
+      - uses: actions/setup-node@v6
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
       - name: Install uv
         uses: astral-sh/setup-uv@v7
         with:
           version: "0.14.0"
           enable-cache: true
       - run: sudo apt-get update && sudo apt-get install -y --no-install-recommends ffmpeg libsndfile1
+      - name: Build React frontend
+        run: |
+          cd frontend
+          npm ci
+          npm run build
       - run: |
           uv python install 3.12
           uv sync --locked --extra cpu --group dev

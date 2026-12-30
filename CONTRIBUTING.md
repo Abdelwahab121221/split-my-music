@@ -12,26 +12,24 @@ Thanks for helping! This project values **simplicity**, **honesty about what is 
 
 ## Setup
 
-Python 3.12, [uv](https://docs.astral.sh/uv/) and FFmpeg are required.
+Python 3.12, [uv](https://docs.astral.sh/uv/), Node.js 22 with npm, and FFmpeg are required.
 
 ```bash
+cd frontend
+npm ci
+npm run build
+cd ..
 uv python install 3.12
 uv sync --extra cpu --group dev
 uv run python main.py
 ```
 
-Frontend development:
+Open <http://localhost:8000> to use the React frontend and backend API together. For live frontend development, run the backend on port 8000 and use Vite's dev server:
 
 ```bash
 cd frontend
 npm ci
 npm run dev
-```
-
-Build the production React bundle:
-
-```bash
-npm run build
 ```
 
 ## Tests

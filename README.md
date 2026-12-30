@@ -229,17 +229,13 @@ flowchart LR
 Requirements: **Python 3.12**, **[uv](https://docs.astral.sh/uv/)**, and **FFmpeg** (`ffmpeg` + `ffprobe` on `PATH`).
 
 ```bash
-uv python install 3.12
-uv sync --extra cpu --group dev
-uv run python main.py
-```
-
-In another terminal, build the React interface:
-
-```bash
 cd frontend
 npm ci
 npm run build
+cd ..
+uv python install 3.12
+uv sync --extra cpu --group dev
+uv run python main.py
 ```
 
 Run the test suite:
