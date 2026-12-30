@@ -11,7 +11,7 @@
 [![Python 3.12](https://img.shields.io/badge/python-3.12-3776ab?logo=python&logoColor=white)](https://www.python.org/)
 [![License: MIT](https://img.shields.io/badge/license-MIT-10b981.svg)](LICENSE)
 
-[Português (Brasil)](README_PT-BR.md) · [Docker Hub](https://hub.docker.com/r/paladini/split-my-music) · [Changelog](CHANGELOG.md) · [Security](SECURITY.md)
+[Português (Brasil)](README_PT-BR.md) · [العربية](README_AR.md) · [Docker Hub](https://hub.docker.com/r/paladini/split-my-music) · [Changelog](CHANGELOG.md) · [Security](SECURITY.md)
 
 </div>
 
@@ -225,12 +225,12 @@ flowchart LR
 
 ## Development & Testing
 
-Requirements: **Python 3.12** and **FFmpeg** (`ffmpeg` + `ffprobe` on `PATH`).
+Requirements: **Python 3.12**, **[uv](https://docs.astral.sh/uv/)**, and **FFmpeg** (`ffmpeg` + `ffprobe` on `PATH`).
 
 ```bash
-python3.12 -m venv .venv
-.venv/bin/pip install -r requirements.txt    # Windows: .venv\Scripts\pip install -r requirements.txt
-.venv/bin/python main.py                     # Windows: .venv\Scripts\python main.py
+uv python install 3.12
+uv sync --extra cpu --group dev
+uv run python main.py
 ```
 
 Run the test suite:

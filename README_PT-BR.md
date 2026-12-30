@@ -11,7 +11,7 @@
 [![Python 3.12](https://img.shields.io/badge/python-3.12-3776ab?logo=python&logoColor=white)](https://www.python.org/)
 [![License: MIT](https://img.shields.io/badge/license-MIT-10b981.svg)](LICENSE)
 
-[English](README.md) · [Docker Hub](https://hub.docker.com/r/paladini/split-my-music) · [Changelog](CHANGELOG.md) · [Segurança](SECURITY.md)
+[English](README.md) · [العربية](README_AR.md) · [Docker Hub](https://hub.docker.com/r/paladini/split-my-music) · [Changelog](CHANGELOG.md) · [Segurança](SECURITY.md)
 
 </div>
 
@@ -173,12 +173,12 @@ Os tamanhos acima referem-se aos arquivos nos repositórios de origem na data de
 
 ## Desenvolvimento e Testes
 
-Requer **Python 3.12** e **FFmpeg** (`ffmpeg` + `ffprobe` no `PATH`).
+Requer **Python 3.12**, **[uv](https://docs.astral.sh/uv/)** e **FFmpeg** (`ffmpeg` + `ffprobe` no `PATH`).
 
 ```bash
-python3.12 -m venv .venv
-.venv/bin/pip install -r requirements.txt    # Windows: .venv\Scripts\pip install -r requirements.txt
-.venv/bin/python main.py                     # Windows: .venv\Scripts\python main.py
+uv python install 3.12
+uv sync --extra cpu --group dev
+uv run python main.py
 ```
 
 Executar os testes:
