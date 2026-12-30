@@ -20,6 +20,20 @@ uv sync --extra cpu --group dev
 uv run python main.py
 ```
 
+Frontend development:
+
+```bash
+cd frontend
+npm ci
+npm run dev
+```
+
+Build the production React bundle:
+
+```bash
+npm run build
+```
+
 ## Tests
 
 ```bash

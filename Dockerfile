@@ -1,3 +1,10 @@
+FROM node:22-alpine AS frontend
+WORKDIR /build
+COPY frontend/package*.json ./
+RUN npm ci
+COPY frontend .
+RUN npm run build
+
 FROM python:3.12-slim AS builder
 
 COPY --from=ghcr.io/astral-sh/uv:0.14.0 /uv /uvx /bin/
@@ -33,8 +40,7 @@ COPY --from=builder /opt/venv /opt/venv
 WORKDIR /app
 COPY main.py ./
 COPY src ./src
-COPY static ./static
-COPY templates ./templates
+COPY --from=frontend /build/dist ./frontend/dist
 
 RUN mkdir -p /data/models /data/jobs
 VOLUME ["/data/models", "/data/jobs"]

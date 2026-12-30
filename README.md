@@ -27,7 +27,7 @@ Everything runs locally on your own computer, homelab, or NAS — **your audio f
 
 Running open-source music source separation models usually requires memorizing CLI flags, juggling PyTorch/CUDA/ONNX wheels, and guessing cryptic model filenames. Split My Music wraps that power into three calm steps:
 
-1. **Choose a song** — drag and drop MP3, WAV, FLAC, M4A, AAC, OGG, or OPUS files.
+1. **Choose a song or folder** — drag and drop one audio file, or switch to *Folder batch* to process supported files from a folder sequentially.
 2. **Pick what you want to separate** — *Vocals & Music*, *Vocals, Drums, Bass & Other*, or *Full Band (6 Tracks)*.
 3. **Listen & download** — preview every track in-browser and export lossless (`WAV`, `FLAC`) or `MP3` (320 kbps), individually or as a `.zip`.
 
@@ -41,7 +41,8 @@ Running open-source music source separation models usually requires memorizing C
 - **Persistent model cache** — models download once into a persistent Docker volume (`/data/models`) and stay cached across restarts and updates.
 - **Fidelity preservation** — mono inputs stay mono, stereo stays stereo, multi-channel (>2ch) inputs safely downmix before inference, and input sample rates are preserved (MP3 uses the nearest MPEG-supported rate).
 - **Resilient job handling** — bounded concurrency (`1` active job by default) prevents RAM/VRAM exhaustion, disk-space checks fail fast before exhausting storage, interrupted jobs recover cleanly after restarts, and expired results clean up automatically.
-- **Accessible & lightweight UI** — vanilla HTML, CSS, and ES6 JavaScript with keyboard navigation, ARIA live regions, responsive layout, and zero Node/Webpack frontend overhead.
+- **Accessible React UI** — React components with keyboard navigation, ARIA live regions, responsive CSS, and a Vite build served by FastAPI.
+- **Folder batch processing** — choose a folder to process supported audio files one at a time, with results and failures shown per file.
 
 ---
 
@@ -231,6 +232,14 @@ Requirements: **Python 3.12**, **[uv](https://docs.astral.sh/uv/)**, and **FFmpe
 uv python install 3.12
 uv sync --extra cpu --group dev
 uv run python main.py
+```
+
+In another terminal, build the React interface:
+
+```bash
+cd frontend
+npm ci
+npm run build
 ```
 
 Run the test suite:

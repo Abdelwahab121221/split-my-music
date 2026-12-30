@@ -12,7 +12,6 @@ from fastapi import FastAPI, File, Form, Request, UploadFile
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
-from fastapi.templating import Jinja2Templates
 
 from src import __version__
 from src.config import Settings, load_settings
@@ -80,10 +79,9 @@ def create_app(settings: Settings | None = None, engine: Any | None = None) -> F
     app.state.manager = manager
     app.state.settings = settings
 
-    static_dir = settings.base_dir / "static"
-    templates = Jinja2Templates(directory=str(settings.base_dir / "templates"))
-    if static_dir.is_dir():
-        app.mount("/static", StaticFiles(directory=str(static_dir)), name="static")
+    frontend_dir = settings.base_dir / "frontend" / "dist"
+    if (frontend_dir / "assets").is_dir():
+        app.mount("/assets", StaticFiles(directory=str(frontend_dir / "assets")), name="assets")
 
     @app.exception_handler(AppError)
     async def _app_error(_req: Request, exc: AppError):
@@ -103,8 +101,22 @@ def create_app(settings: Settings | None = None, engine: Any | None = None) -> F
             "Please try again. If it keeps happening, check the server logs.", 500))
 
     @app.get("/")
-    async def index(request: Request):
-        return templates.TemplateResponse(request, "index.html", {"version": __version__})
+    async def index():
+        index_file = frontend_dir / "index.html"
+        if index_file.is_file():
+            return FileResponse(index_file)
+        return JSONResponse(status_code=503, content={"error": {
+            "code": "FRONTEND_NOT_BUILT",
+            "message": "The React frontend has not been built.",
+            "suggestion": "Run npm run build in the frontend directory.",
+        }})
+
+    @app.get("/favicon.svg")
+    async def favicon():
+        favicon_file = frontend_dir / "favicon.svg"
+        if favicon_file.is_file():
+            return FileResponse(favicon_file, media_type="image/svg+xml")
+        return JSONResponse(status_code=404, content={"error": "Favicon not found"})
 
     @app.get("/health")
     async def health():

@@ -26,6 +26,7 @@ Tudo acontece localmente no seu servidor, computador pessoal, homelab ou NAS —
 ## Principais funcionalidades
 
 - **Linguagem simples, sem jargões:** escolha entre **Vocals & Music**, **Vocals, Drums, Bass & Other** ou **Full Band (6 Tracks)**, com opções avançadas recolhidas para quem quiser escolher modelos específicos.
+- **Processamento em lote por pasta:** selecione uma pasta para processar os arquivos de áudio compatíveis um por vez, com resultados e erros exibidos para cada arquivo.
 - **Opções fiéis ao modelo:** a interface mostra apenas as faixas que o modelo selecionado realmente produz.
 - **Etapas reais de processamento:** acompanhamento transparente (`Upload` → `Prepare audio` → `Get the AI model` → `Separate` → `Save files`), sem porcentagens inventadas.
 - **Player integrado e download em lote:** escute as faixas geradas na própria página e baixe individualmente ou em `.zip`.
@@ -179,6 +180,14 @@ Requer **Python 3.12**, **[uv](https://docs.astral.sh/uv/)** e **FFmpeg** (`ffmp
 uv python install 3.12
 uv sync --extra cpu --group dev
 uv run python main.py
+```
+
+Em outro terminal, compile a interface React:
+
+```bash
+cd frontend
+npm ci
+npm run build
 ```
 
 Executar os testes:
