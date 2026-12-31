@@ -1,6 +1,7 @@
-import React, { useEffect, useRef, useState } from "react";
-import { createRoot } from "react-dom/client";
-import "./index.css";
+"use client";
+
+import { useEffect, useRef, useState } from "react";
+import { useRouter } from "next/navigation";
 
 const SUPPORTED_EXTENSIONS = ["mp3", "wav", "flac", "m4a", "aac", "ogg", "opus"];
 const LIGHT_MODEL = "uvr_mdx_inst_hq_3";
@@ -41,12 +42,29 @@ function StageList({ stage }) {
     </ol>
   );
 }
+function viewForJob(job) {
+  if (job?.kind === "batch") {
+    return ["queued", "preparing", "downloading_model", "separating", "exporting"].includes(job.status)
+      ? "progress"
+      : "batch-results";
+  }
+  if (job?.status === "completed") return job.files?.length ? "results" : "empty";
+  if (job?.status === "failed") return "error";
+  return "progress";
+}
 
-function App() {
-  const [config, setConfig] = useState(null);
-  const [goal, setGoal] = useState("vocals_music");
-  const [modelId, setModelId] = useState("");
-  const [outputs, setOutputs] = useState([]);
+export default function App({ initialConfig = null, initialJob = null, initialError = null, routeJobId = null }) {
+  const router = useRouter();
+  const defaultGoal = initialConfig?.goals.find((item) => item.id === "vocals_music");
+  const defaultModel = initialConfig?.models.find((item) => item.id === defaultGoal?.default_model_id);
+  const initialStage = initialJob?.stage === "queued" ? "uploading" : initialJob?.stage || "uploading";
+  const initialStageMessage = initialJob?.stage === "queued"
+    ? "Waiting for your turn in the queue..."
+    : initialJob?.stage_message || "Starting...";
+  const [config, setConfig] = useState(initialConfig);
+  const [goal, setGoal] = useState(defaultModel?.goal || "vocals_music");
+  const [modelId, setModelId] = useState(defaultModel?.id || "");
+  const [outputs, setOutputs] = useState(defaultModel?.outputs || []);
   const [format, setFormat] = useState("wav");
   const [activeTab, setActiveTab] = useState("single");
   const [file, setFile] = useState(null);
@@ -55,16 +73,15 @@ function App() {
   const [folderFiles, setFolderFiles] = useState([]);
   const [folderName, setFolderName] = useState("");
   const [skippedFolderFiles, setSkippedFolderFiles] = useState(0);
-  const [batchResults, setBatchResults] = useState([]);
-  const [batchIndex, setBatchIndex] = useState(0);
-  const [view, setView] = useState("setup");
-  const [stage, setStage] = useState("uploading");
-  const [stageMessage, setStageMessage] = useState("Starting...");
+  const [view, setView] = useState(initialError ? "error" : initialJob ? viewForJob(initialJob) : "setup");
+  const [stage, setStage] = useState(initialStage);
+  const [stageMessage, setStageMessage] = useState(initialStageMessage);
   const [uploadPercent, setUploadPercent] = useState(0);
-  const [elapsed, setElapsed] = useState(0);
-  const [job, setJob] = useState(null);
-  const [error, setError] = useState(null);
+  const [elapsed, setElapsed] = useState(initialJob?.elapsed_seconds || 0);
+  const [job, setJob] = useState(initialJob);
+  const [error, setError] = useState(initialError || initialJob?.error || null);
   const [lastModelId, setLastModelId] = useState("");
+  const [modelPreferenceReady, setModelPreferenceReady] = useState(false);
   const fileInputRef = useRef(null);
   const folderInputRef = useRef(null);
   const pollRef = useRef(null);
@@ -86,21 +103,9 @@ function App() {
       if (!response.ok) throw new Error();
       const nextConfig = await response.json();
       setConfig(nextConfig);
-
-      let savedModelId = null;
-      try {
-        savedModelId = window.localStorage.getItem(MODEL_STORAGE_KEY);
-      } catch (storageError) {
-        console.warn("Could not read the saved model preference.", storageError);
-      }
-
       const initialGoal = nextConfig.goals.find((item) => item.id === goal);
       if (initialGoal) {
-        const savedModel = nextConfig.models.find((item) =>
-          item.id === savedModelId
-          && nextConfig.goals.some((configuredGoal) => configuredGoal.id === item.goal),
-        );
-        const nextModel = savedModel
+        const nextModel = nextConfig.models.find((item) => item.id === modelId)
           || nextConfig.models.find((item) => item.id === initialGoal.default_model_id);
         if (nextModel) {
           setGoal(nextModel.goal);
@@ -108,6 +113,8 @@ function App() {
           setOutputs(nextModel.outputs);
         }
       }
+      setError(null);
+      setView("setup");
     } catch {
       setError({
         message: "Could not reach the Split My Music server.",
@@ -118,7 +125,7 @@ function App() {
   }
 
   useEffect(() => {
-    loadConfig();
+    if (!initialConfig) loadConfig();
     return () => {
       clearInterval(pollRef.current);
       clearInterval(timerRef.current);
@@ -126,13 +133,33 @@ function App() {
   }, []);
 
   useEffect(() => {
-    if (!modelId) return;
+    if (!config) return;
+    let savedModelId = null;
+    try {
+      savedModelId = window.localStorage.getItem(MODEL_STORAGE_KEY);
+    } catch (storageError) {
+      console.warn("Could not read the saved model preference.", storageError);
+    }
+    const savedModel = config.models.find((item) =>
+      item.id === savedModelId
+      && config.goals.some((configuredGoal) => configuredGoal.id === item.goal),
+    );
+    if (savedModel) {
+      setGoal(savedModel.goal);
+      setModelId(savedModel.id);
+      setOutputs(savedModel.outputs);
+    }
+    setModelPreferenceReady(true);
+  }, [config]);
+
+  useEffect(() => {
+    if (!modelPreferenceReady || !modelId) return;
     try {
       window.localStorage.setItem(MODEL_STORAGE_KEY, modelId);
     } catch (storageError) {
       console.warn("Could not save the model preference.", storageError);
     }
-  }, [modelId]);
+  }, [modelId, modelPreferenceReady]);
 
   function selectGoal(id) {
     setGoal(id);
@@ -184,18 +211,29 @@ function App() {
 
   function setSelectedFolder(selectedFiles) {
     const allFiles = Array.from(selectedFiles);
-    const acceptedFiles = allFiles.filter((selectedFile) => {
+    const supportedFiles = allFiles.filter((selectedFile) => {
       const extension = (selectedFile.name.split(".").pop() || "").toLowerCase();
       return SUPPORTED_EXTENSIONS.includes(extension)
         && selectedFile.size > 0
         && selectedFile.size <= config.limits.max_upload_mb * 1048576;
     }).sort((a, b) => a.webkitRelativePath.localeCompare(b.webkitRelativePath));
+    const acceptedFiles = [];
+    let acceptedBytes = 0;
+    for (const selectedFile of supportedFiles) {
+      if (
+        acceptedFiles.length >= config.limits.max_batch_files
+        || acceptedBytes + selectedFile.size > config.limits.max_batch_upload_mb * 1048576
+      ) {
+        continue;
+      }
+      acceptedFiles.push(selectedFile);
+      acceptedBytes += selectedFile.size;
+    }
     const firstPath = allFiles[0]?.webkitRelativePath || "";
 
     setFolderName(firstPath.split("/")[0] || "Selected folder");
     setFolderFiles(acceptedFiles);
     setSkippedFolderFiles(allFiles.length - acceptedFiles.length);
-    setBatchResults([]);
     if (folderInputRef.current) folderInputRef.current.value = "";
   }
 
@@ -210,31 +248,7 @@ function App() {
     setView("error");
   }
 
-  function finishBatchFile(index, result) {
-    const batch = batchRef.current;
-    if (!batch || batch.index !== index) return;
-    clearInterval(pollRef.current);
-    batch.results.push(result);
-    setBatchResults([...batch.results]);
-    setTimeout(() => runBatchFile(index + 1), 0);
-  }
-
-  function runBatchFile(index) {
-    const batch = batchRef.current;
-    if (!batch) return;
-    if (index >= batch.files.length) {
-      clearTimers();
-      batchRef.current = null;
-      setView("batch-results");
-      return;
-    }
-
-    batch.index = index;
-    setBatchIndex(index);
-    start(batch.files[index], undefined, index);
-  }
-
-  function pollJob(jobId, batchFileIndex = null) {
+  function pollJob(jobId) {
     clearInterval(pollRef.current);
 
     const poll = async () => {
@@ -242,24 +256,14 @@ function App() {
         const response = await fetch(`/api/jobs/${jobId}`);
         const nextJob = await response.json();
         if (!response.ok) return;
+        setJob(nextJob);
 
         if (nextJob.status === "completed") {
-          if (batchFileIndex !== null) {
-            finishBatchFile(batchFileIndex, {
-              name: batchRef.current?.files[batchFileIndex]?.webkitRelativePath || "",
-              job: nextJob,
-            });
-          } else {
-            clearTimers();
-            setJob(nextJob);
-            setView(nextJob.files.length ? "results" : "empty");
-          }
+          clearTimers();
+          setView(viewForJob(nextJob));
         } else if (nextJob.status === "failed") {
-          if (batchFileIndex !== null) {
-            finishBatchFile(batchFileIndex, {
-              name: batchRef.current?.files[batchFileIndex]?.webkitRelativePath || "",
-              error: nextJob.error || { message: "This file could not be processed." },
-            });
+          if (nextJob.kind === "batch") {
+            setView("batch-results");
           } else {
             showError(nextJob.error || {});
           }
@@ -267,8 +271,8 @@ function App() {
           setStage(nextJob.stage === "queued" ? "uploading" : nextJob.stage);
           setStageMessage(
             nextJob.stage === "queued"
-              ? `Waiting for your turn in the queue...${batchFileIndex === null ? "" : ` (${batchFileIndex + 1}/${batchRef.current?.files.length})`}`
-              : `${nextJob.stage_message}${batchFileIndex === null ? "" : ` — ${batchRef.current?.files[batchFileIndex]?.name || ""} (${batchFileIndex + 1}/${batchRef.current?.files.length})`}`,
+              ? "Waiting for your turn in the queue..."
+              : nextJob.stage_message,
           );
         }
       } catch {
@@ -280,15 +284,71 @@ function App() {
     pollRef.current = setInterval(poll, 1500);
   }
 
-  function start(fileToUpload = file, modelOverride, batchFileIndex = null) {
+  useEffect(() => {
+    if (!routeJobId) {
+      setJob(null);
+      setView(initialError ? "error" : "setup");
+      return;
+    }
+
+    let active = true;
+    async function resumeJob() {
+      if (initialError) return;
+      try {
+        let nextJob = initialJob?.id === routeJobId ? initialJob : null;
+        if (!nextJob) {
+          const response = await fetch(`/api/jobs/${encodeURIComponent(routeJobId)}`);
+          if (!response.ok) throw new Error("Could not load this job.");
+          nextJob = await response.json();
+        }
+        if (!active) return;
+        setJob(nextJob);
+        if (nextJob.status === "completed") {
+          setView(viewForJob(nextJob));
+        } else if (nextJob.status === "failed") {
+          if (nextJob.kind === "batch") {
+            setView("batch-results");
+          } else {
+            setError(nextJob.error || { message: "This song could not be processed." });
+            setView("error");
+          }
+        } else {
+          setStage(nextJob.stage === "queued" ? "uploading" : nextJob.stage);
+          setStageMessage(nextJob.stage_message || "Processing your song...");
+          const elapsedSeconds = nextJob.elapsed_seconds || 0;
+          setElapsed(elapsedSeconds);
+          startTimeRef.current = Date.now() - elapsedSeconds * 1000;
+          clearInterval(timerRef.current);
+          timerRef.current = setInterval(() => {
+            setElapsed((Date.now() - startTimeRef.current) / 1000);
+          }, 1000);
+          pollJob(routeJobId);
+        }
+      } catch {
+        if (!active) return;
+        setError({
+          message: "Could not load this job.",
+          suggestion: "Check the link or return to the setup page.",
+          canRetry: false,
+        });
+        setView("error");
+      }
+    }
+    resumeJob();
+    return () => {
+      active = false;
+      clearInterval(pollRef.current);
+      clearInterval(timerRef.current);
+    };
+  }, [routeJobId, initialJob, initialError]);
+
+  function start(fileToUpload = file, modelOverride) {
     if (!fileToUpload) return;
     const selectedModel = modelOverride || modelId;
     setLastModelId(selectedModel);
     setView("progress");
     setStage("uploading");
-    setStageMessage(batchFileIndex === null
-      ? "Uploading your song..."
-      : `Uploading ${fileToUpload.name} (${batchFileIndex + 1}/${batchRef.current?.files.length})...`);
+    setStageMessage("Uploading your song...");
     setUploadPercent(0);
     startTimeRef.current = Date.now();
     clearInterval(timerRef.current);
@@ -311,15 +371,10 @@ function App() {
       }
     };
     request.onerror = () => {
-      const uploadError = {
+      showError({
         message: "The upload was interrupted.",
         suggestion: "Check your connection to the server and try again.",
-      };
-      if (batchFileIndex !== null) {
-        finishBatchFile(batchFileIndex, { name: fileToUpload.webkitRelativePath, error: uploadError });
-      } else {
-        showError(uploadError);
-      }
+      });
     };
     request.onload = () => {
       let body = {};
@@ -329,15 +384,7 @@ function App() {
         body = {};
       }
       if (request.status === 202) {
-        pollJob(body.id, batchFileIndex);
-      } else if (batchFileIndex !== null) {
-        finishBatchFile(batchFileIndex, {
-          name: fileToUpload.webkitRelativePath,
-          error: body.error || {
-            message: "The server could not accept this file.",
-            suggestion: "Try a different file.",
-          },
-        });
+        router.push(`/jobs/${encodeURIComponent(body.id)}`);
       } else {
         showError(body.error || {
           message: "The server could not accept this file.",
@@ -351,11 +398,56 @@ function App() {
   function startBatch() {
     if (!folderFiles.length || outputs.length === 0) return;
     clearTimers();
-    const batch = { files: folderFiles, index: 0, results: [] };
-    batchRef.current = batch;
-    setBatchResults([]);
-    setBatchIndex(0);
-    runBatchFile(0);
+    batchRef.current = { files: folderFiles, name: folderName };
+    setView("progress");
+    setStage("uploading");
+    setStageMessage(`Uploading ${folderFiles.length} files from ${folderName}...`);
+    setUploadPercent(0);
+    startTimeRef.current = Date.now();
+    timerRef.current = setInterval(() => {
+      setElapsed((Date.now() - startTimeRef.current) / 1000);
+    }, 1000);
+
+    const formData = new FormData();
+    for (const folderFile of folderFiles) {
+      const relativePath = folderFile.webkitRelativePath || folderFile.name;
+      formData.append("files", folderFile, relativePath);
+      formData.append("relative_paths", relativePath);
+    }
+    formData.append("folder_name", folderName);
+    formData.append("goal", goal);
+    formData.append("model", modelId);
+    formData.append("outputs", outputs.join(","));
+    formData.append("output_format", format);
+
+    const request = new XMLHttpRequest();
+    request.open("POST", "/api/batches");
+    request.upload.onprogress = (event) => {
+      if (event.lengthComputable) {
+        setUploadPercent(Math.round((event.loaded / event.total) * 100));
+      }
+    };
+    request.onerror = () => showError({
+      message: "The folder upload was interrupted.",
+      suggestion: "Check your connection to the server and try the folder again.",
+    });
+    request.onload = () => {
+      let body = {};
+      try {
+        body = JSON.parse(request.responseText);
+      } catch {
+        body = {};
+      }
+      if (request.status === 202 && body.id) {
+        router.push(`/jobs/${encodeURIComponent(body.id)}`);
+      } else {
+        showError(body.error || {
+          message: "The server could not accept this folder.",
+          suggestion: "Choose a smaller folder or try again.",
+        });
+      }
+    };
+    request.send(formData);
   }
 
   function reset(clearFile) {
@@ -368,11 +460,11 @@ function App() {
       setFolderFiles([]);
       setFolderName("");
       setSkippedFolderFiles(0);
-      setBatchResults([]);
       if (folderInputRef.current) folderInputRef.current.value = "";
     }
     loadConfig();
     setView("setup");
+    if (routeJobId) router.push("/");
   }
 
   function useLightModel() {
@@ -492,7 +584,7 @@ function App() {
                 <button type="button" className="btn ghost" onClick={() => folderInputRef.current?.click()}>
                   Choose folder
                 </button>
-                <p className="muted">Choose a folder and supported audio files inside it will be processed one at a time. Files stay on your device until uploaded individually for processing.</p>
+                <p className="muted">Choose a folder to upload its supported audio files to the server. They are saved there, processed one at a time, and remain available if you refresh the job page. The batch limit is {config.limits.max_batch_files} files and {config.limits.max_batch_upload_mb} MB total.</p>
                 {folderName && (
                   <div className="folder-summary" aria-live="polite">
                     <strong>{folderName}</strong>
@@ -594,8 +686,12 @@ function App() {
         {view === "progress" && (
           <section className="panel" aria-labelledby="progTitle">
             <h2 id="progTitle" tabIndex="-1">Working on it…</h2>
-            {batchRef.current && (
-              <p className="muted">Folder batch — file {batchIndex + 1} of {folderFiles.length}</p>
+            {(batchRef.current || job?.kind === "batch") && (
+              <p className="muted">
+                {job?.kind === "batch"
+                  ? `Folder batch — ${job.items.filter((item) => ["completed", "failed"].includes(item.status)).length} of ${job.items.length} files finished`
+                  : `Folder batch — uploading ${batchRef.current.files.length} files from ${batchRef.current.name}`}
+              </p>
             )}
             <StageList stage={stage} />
             <p className="stage-msg" role="status" aria-live="polite">{stageMessage}</p>
@@ -637,35 +733,36 @@ function App() {
               <div>
                 <h2 id="batchTitle" tabIndex="-1">Folder processing complete</h2>
                 <p className="muted">
-                  {batchResults.filter((item) => item.job).length} completed · {batchResults.filter((item) => item.error).length} failed
-                  {folderName ? ` · ${folderName}` : ""}
+                  {job?.items.filter((item) => item.status === "completed").length || 0} completed · {job?.items.filter((item) => item.status === "failed").length || 0} failed
+                  {job?.original_filename ? ` · ${job.original_filename}` : ""}
                 </p>
               </div>
-              <button type="button" className="btn ghost" onClick={() => { reset(true); setActiveTab("folder"); }}>Process another folder</button>
+              <div className="res-actions">
+                {job?.zip_url && <a className="btn primary" href={job.zip_url}>Download all (.zip)</a>}
+                <button type="button" className="btn ghost" onClick={() => { reset(true); setActiveTab("folder"); }}>Process another folder</button>
+              </div>
             </div>
+            {job?.error && <p className="hint" role="alert">{job.error.message} {job.error.suggestion}</p>}
             <div className="batch-results">
-              {batchResults.map((result, index) => (
-                <details className={`batch-item${result.error ? " batch-failed" : ""}`} key={`${result.name}-${index}`}>
+              {(job?.items || []).map((item) => (
+                <details className={`batch-item${item.status === "failed" ? " batch-failed" : ""}`} key={item.index}>
                   <summary>
-                    <span>{result.name}</span>
-                    <span className={`tag ${result.error ? "warn" : "ok"}`}>{result.error ? "Failed" : "Complete"}</span>
+                    <span>{item.original_filename}</span>
+                    <span className={`tag ${item.status === "failed" ? "warn" : "ok"}`}>{item.status === "failed" ? "Failed" : "Complete"}</span>
                   </summary>
-                  {result.error ? (
-                    <p className="hint">{result.error.message}{result.error.suggestion ? ` ${result.error.suggestion}` : ""}</p>
+                  {item.error ? (
+                    <p className="hint">{item.error.message}{item.error.suggestion ? ` ${item.error.suggestion}` : ""}</p>
                   ) : (
                     <>
-                      <div className="res-actions">
-                        {result.job.zip_url && <a className="btn primary small" href={result.job.zip_url}>Download this song (.zip)</a>}
-                      </div>
                       <div className="track-list">
-                        {result.job.files.map((item) => (
-                          <article className="track" key={item.id}>
+                        {item.files.map((track) => (
+                          <article className="track" key={track.id}>
                             <div>
-                              <h3>{item.label}</h3>
-                              <div className="meta">{item.description} · {item.format_label} · {formatSize(item.size_bytes)}</div>
+                              <h3>{track.label}</h3>
+                              <div className="meta">{track.description} · {track.format_label} · {formatSize(track.size_bytes)}</div>
                             </div>
-                            <a className="btn ghost small" href={item.download_url} aria-label={`Download ${item.label}`}>Download</a>
-                            <audio controls preload="none" src={item.stream_url} aria-label={`Play ${item.label}`} />
+                            <a className="btn ghost small" href={track.download_url} aria-label={`Download ${track.label}`}>Download</a>
+                            <audio controls preload="none" src={track.stream_url} aria-label={`Play ${track.label}`} />
                           </article>
                         ))}
                       </div>
@@ -706,9 +803,3 @@ function App() {
     </>
   );
 }
-
-createRoot(document.getElementById("root")).render(
-  <React.StrictMode>
-    <App />
-  </React.StrictMode>,
-);

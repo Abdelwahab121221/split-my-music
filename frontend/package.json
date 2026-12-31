@@ -1,19 +1,19 @@
 {
-  "name": "split-my-music-react",
+  "name": "split-my-music-frontend",
   "private": true,
   "type": "module",
   "scripts": {
-    "dev": "vite",
-    "build": "vite build",
-    "test": "vitest run"
+    "dev": "next dev",
+    "build": "next build",
+    "test": "vitest run",
+    "start": "next start"
   },
   "dependencies": {
+    "next": "^16.5.3",
     "react": "^19.2.3",
     "react-dom": "^19.2.3"
   },
   "devDependencies": {
-    "@vitejs/plugin-react": "^5.1.2",
-    "vite": "^7.3.1",
     "vitest": "^4.0.16"
   }
 }
