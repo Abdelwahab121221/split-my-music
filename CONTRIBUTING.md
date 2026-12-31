@@ -15,22 +15,20 @@ Thanks for helping! This project values **simplicity**, **honesty about what is 
 Python 3.12, [uv](https://docs.astral.sh/uv/), Node.js 22 with npm, and FFmpeg are required.
 
 ```bash
-cd frontend
-npm ci
-npm run build
-cd ..
 uv python install 3.12
 uv sync --extra cpu --group dev
 uv run python main.py
 ```
 
-Open <http://localhost:8000> to use the React frontend and backend API together. For live frontend development, run the backend on port 8000 and use Vite's dev server:
+In a second terminal, start the Next.js frontend:
 
 ```bash
 cd frontend
 npm ci
 npm run dev
 ```
+
+Open <http://localhost:3000>. The frontend proxies API requests to the FastAPI backend at `http://127.0.0.1:7860` by default; set `API_ORIGIN` to use a different address. Verify the production build with `npm run build`.
 
 ## Tests
 

@@ -44,20 +44,28 @@ Split My Music تطبيق ويب خفيف ذاتي الاستضافة، يعتم
 - حفظ نماذج الذكاء الاصطناعي في ذاكرة تخزين مستمرة حتى لا تُحمّل إلا مرة واحدة.
 - حفظ القنوات ونسب العينة قدر الإمكان، مع تحويل مصادر الصوت متعددة القنوات إلى استريو بأمان.
 - قائمة أعمال محدودة مع حماية من نفاد الذاكرة والمساحة وتنظيف النتائج القديمة.
-- واجهة خفيفة ومتجاوبة مع دعم لوحة المفاتيح ومناطق ARIA دون إطار عمل أمامي ثقيل.
+- واجهة Next.js متجاوبة ومُصيّرة على الخادم، مع مسارات قابلة لإعادة الفتح للصفحة الرئيسية والمهام.
 
 ---
 
 ## البدء السريع — Docker على المعالج CPU
 
-### الخيار الأول: صورة جاهزة من Docker Hub
+### الخيار الأول: صور جاهزة من Docker Hub
 
 ```bash
+docker network create split-my-music
 docker run -d \
-  --name split-my-music \
-  -p 7860:7860 \
+  --name split-my-music-api \
+  --network split-my-music \
+  --network-alias api \
   -v split-models:/data/models \
   -v split-jobs:/data/jobs \
+  --restart unless-stopped \
+  paladini/split-my-music-api:latest
+docker run -d \
+  --name split-my-music \
+  --network split-my-music \
+  -p 7860:3000 \
   --restart unless-stopped \
   paladini/split-my-music:latest
 ```
@@ -70,7 +78,7 @@ cd split-my-music
 docker compose up -d
 ```
 
-افتح <http://localhost:7860>. عند الاستخدام الأول، يُحمّل النموذج مرة واحدة ويُحفظ في المجلد المستمر `model-cache`. توجد النتائج تحت `./data/jobs` ويتم حذفها تلقائيًا بعد 24 ساعة افتراضيًا.
+افتح <http://localhost:7860>. تعرض واجهة Next.js الصفحات وتُمرّر طلبات API إلى خدمة FastAPI الداخلية. عند الاستخدام الأول، يُحمّل النموذج مرة واحدة ويُحفظ في المجلد المستمر `model-cache`. توجد النتائج تحت `./data/jobs` ويتم حذفها تلقائيًا بعد 24 ساعة افتراضيًا.
 
 ---
 
@@ -86,18 +94,23 @@ docker compose up -d
 docker compose -f docker-compose.yml -f docker-compose.gpu.yml up -d --build
 ```
 
-أو تشغيل صورة GPU مباشرة:
+يبدّل هذا الإعداد خدمة API إلى صورة GPU؛ وتبقى واجهة Next.js كما هي. المنفذ `7860` منشور للواجهة فقط.
+
+لتشغيل صورة GPU مباشرةً:
 
 ```bash
 docker run -d \
-  --name split-my-music \
+  --name split-my-music-api \
+  --network split-my-music \
+  --network-alias api \
   --gpus all \
-  -p 7860:7860 \
   -v split-models:/data/models \
   -v split-jobs:/data/jobs \
   --restart unless-stopped \
-  paladini/split-my-music:gpu
+  paladini/split-my-music-api:gpu
 ```
+
+شغّل صورة الواجهة من الخيار الأول على الشبكة `split-my-music` نفسها.
 
 يوضح شريط الحالة في واجهة التطبيق `CPU` أو اسم بطاقة NVIDIA حسب اكتشاف PyTorch لجهاز CUDA نشط.
 
@@ -140,14 +153,20 @@ docker run -d \
 المتطلبات: **Python 3.12** و**[uv](https://docs.astral.sh/uv/)** و**FFmpeg** مع وجود `ffmpeg` و`ffprobe` في متغير `PATH`.
 
 ```bash
-cd frontend
-npm ci
-npm run build
-cd ..
 uv python install 3.12
 uv sync --extra cpu --group dev
 uv run python main.py
 ```
+
+وفي نافذة طرفية أخرى:
+
+```bash
+cd frontend
+npm ci
+npm run dev
+```
+
+افتح <http://localhost:3000>. تستخدم الواجهة `http://127.0.0.1:7860` للـ API افتراضيًا؛ غيّر `API_ORIGIN` عند الحاجة.
 
 تشغيل الاختبارات:
 
